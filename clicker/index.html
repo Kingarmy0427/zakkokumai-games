@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffdc83">
+<link rel="icon" href="../hitotsubu/assets/character_02.png">
+<title>雑穀米クリッカー｜雑穀米ゲーム</title>
+<style>
+*{box-sizing:border-box}
+body{display:grid;place-items:center;margin:0;overflow:hidden;height:100vh;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:radial-gradient(#fff9 1px,transparent 2px) 0 0/23px 23px,linear-gradient(#ffd476,#fff1bf 52%,#ffe4a1);font-family:Meiryo,sans-serif;color:#632f16}
+main{width:100%;height:100%;min-height:0;min-width:0;}
+canvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
+section{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;background:linear-gradient(#ffd476,#fff1bf 64%,#ffe4a1);padding:20px}
+section img{width:min(380px,80vw)}
+h1{font-size:clamp(20px,6vw,26px);margin:20px 0 12px}
+progress{width:210px;height:16px;accent-color:#6d9d27}
+p{font-size:14px;font-weight:bold}
+a{color:#6c3109;font-weight:bold}
+.ready section{display:none}
+</style>
+<main><canvas id="unity-canvas" width="432" height="816" tabindex="0" aria-label="雑穀米クリッカー"></canvas></main>
+<section><img src="../hitotsubu/assets/logo_yoko.png" alt="雑穀米ゲーム"><h1>雑穀米クリッカー</h1>
+<progress max="1" value="0" aria-label="読み込み状況"></progress>
+<p role="status">読み込み中…</p><a hidden href="./">もう一度読み込む</a></section>
+<script src="Build/Web.loader.js"></script>
+<script>
+const canvas=document.querySelector("canvas"),bar=document.querySelector("progress"),msg=document.querySelector("p");
+async function play(){
+ try{
+  await createUnityInstance(canvas,{
+   dataUrl:"Build/Web.data.unityweb", frameworkUrl:"Build/Web.framework.js.unityweb",codeUrl:"Build/Web.wasm.unityweb",
+   workerUrl:"data:application/javascript,%20",streamingAssetsUrl:"StreamingAssets",companyName:"Zakkokumai",productName:"雑穀米クリッカー",productVersion:"1.0",
+   devicePixelRatio:Math.min(window.devicePixelRatio||1,2)
+  },value=>{bar.value=value;msg.textContent="読み込み中… "+Math.floor(value*100)+"%"});
+  document.body.classList.add('ready');canvas.focus();
+ }catch(e){
+  console.error(e);bar.hidden=true;msg.textContent="読み込みに失敗しました。WebGL 2対応のブラウザで開いてください。";document.querySelector('a').hidden=false;
+ }
+}
+play();
+</script>
+</html>
+
+

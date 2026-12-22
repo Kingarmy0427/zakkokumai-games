@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffdb7f">
+<link rel="icon" href="hitotsubu/assets/character_02.png">
+<title>雑穀米ゲーム｜ゲームを選ぶ</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;background:radial-gradient(#fff7d875 2px,transparent 2.5px) 0 0/22px 22px,linear-gradient(#ffd476,#fff1bf 52%,#ffe4a1);color:#57270d;font-family:"Hiragino Maru Gothic ProN","Yu Gothic",Meiryo,sans-serif}
+main{width:min(940px,94%);padding:28px 0 40px;text-align:center}
+h1{margin:0 auto 24px;width:min(460px,84%)}
+h1 img{width:100%;display:block}
+nav{display:grid;gap:22px;grid-template-columns:1fr 1fr}
+a{position:relative;isolation:isolate;overflow:hidden;color:inherit;text-decoration:none;display:flex;align-items:center;text-align:left;gap:4%;padding:22px 4%;border:3px solid #713713;border-radius:30px;box-shadow:inset 0 0 0 5px #fff,0 6px #914d21;background:#fffdf2;transition:transform .17s}
+a:before{content:"";position:absolute;inset:4px;z-index:-1;background:var(--tint);clip-path:ellipse(33% 90% at 0 50%);border-radius:24px}
+a:hover,a:focus-visible{transform:translateY(-4px)}
+a:active{transform:translateY(3px)}
+a img{width:29%;filter:drop-shadow(0 5px 0 #8c410f21);transition:transform .2s}
+a:hover img{transform:rotate(-7deg)}
+b{display:block;font-size:clamp(18px,2.36vw,24px);letter-spacing:-.04em;line-height:1.5}
+span{font-size:clamp(12px,1.5vw,15px);font-weight:700;line-height:2;color:#805336}
+em{display:block;width:118px;text-align:center;background:var(--tint);border:2px solid #713713;border-radius:28px;box-shadow:0 3px #713713;font-size:16px;font-weight:900;font-style:normal;color:#4f260e;margin-top:11px}
+em:after{content:"❯";font-size:13px;margin-left:12px}
+@media(max-width:755px){main{width:min(460px,92%);padding:17px 0 30px}nav{grid-template-columns:1fr;gap:16px}h1{margin-bottom:12px;width:76%}a{padding:13px 4%;border-radius:24px}a img{width:27%}b{font-size:clamp(17px,5.6vw,23px)}span{font-size:clamp(11px,3.35vw,15px)}em{margin-top:5px;width:92px;font-size:14px}}
+</style>
+<main>
+<h1><img src="hitotsubu/assets/logo_yoko.png" alt="雑穀米ゲーム"></h1>
+<nav aria-label="ゲームを選ぶ">
+<a href="clicker/" style="--tint:#ffca60"><img src="hitotsubu/assets/character_02.png" alt=""><div><b>雑穀米クリッカー</b><span>おひつをタップしてコイン集め！</span><em>あそぶ</em></div></a>
+<a href="hitotsubu/" style="--tint:#ffad8f"><img src="hitotsubu/assets/character_01.png" alt=""><div><b>一粒残さず。</b><span>百万粒のごはんを食べきろう！</span><em>あそぶ</em></div></a>
+<a href="battle/" style="--tint:#cdb4f6"><img src="hitotsubu/assets/character_06.png" alt=""><div><b>つぶつぶ合戦</b><span>ひとりでも、ふたりでも陣取り対決！</span><em>あそぶ</em></div></a>
+<a href="farm/" style="--tint:#b7e47e"><img src="hitotsubu/assets/character_05.png" alt=""><div><b>まいにち雑穀畑</b><span>育てた雑穀で自分だけの一杯を！</span><em>あそぶ</em></div></a>
+</nav>
+</main>
+</html>

@@ -1,0 +1,1175 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffbf40">
+<link rel="icon" href="assets/character_02.png">
+<title>一粒残さず。｜百万粒の雑穀ごはん</title>
+<link rel="stylesheet" href="design.css">
+</head>
+<body>
+<main id="game">
+<canvas id="scenery" class="world" aria-hidden="true"></canvas>
+<canvas id="seats" class="world" aria-hidden="true"></canvas>
+<canvas id="stage" class="world" aria-hidden="true"></canvas>
+<canvas id="rice" tabindex="0" role="button" aria-label="雑穀ごはん。粒をクリック、または矢印キーで選んでスペースで食べる"></canvas>
+<canvas id="fx" class="world"></canvas>
+<header>
+<h1><img src="assets/logo_yoko.png" alt="雑穀米ゲーム　一粒残さず。"></h1>
+<nav>
+<button class="candy" id="book" aria-label="雑穀図鑑" title="雑穀図鑑">
+<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 8Q10 3 2 6v20q8-3 14 1 6-4 14-1V6Q22 3 16 8Z"/><path d="M16 8v19" fill="none"/><path d="M6 12l6 1m-6 4 6 1m8-5 6-1m-6 6 6-1" stroke="#cd945f"/></svg><span>図鑑</span></button>
+<button class="candy" id="awards" aria-label="実績" title="実績">
+<svg viewBox="0 0 32 32" aria-hidden="true"><defs><g id="trophy"><path d="M8 7H2q0 12 10 12m12-12h6q0 12-10 12M16 19v8" fill="none" stroke-width="3"/><path d="M7 3h18q0 18-9 18T7 3ZM9 29v-3h14v3Z"/><path d="m16 6 1.6 3.5 4 .5-3 2.7.8 3.8L16 14.6l-3.4 1.9.8-3.8-3-2.7 4-.5Z" fill="#ffad13" stroke="none"/></g></defs><use href="#trophy"/></svg><span>実績</span></button>
+<button class="candy" id="sound" aria-label="効果音" title="効果音"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 11h6l9-7v24l-9-7H3Z"/><path class="on" d="M22 11q4 5 0 10m4-15q8 10 0 20" fill="none" stroke-width="3"/><path class="off" d="m22 12 8 8m0-8-8 8" fill="none" stroke-width="3"/></svg></button>
+<button class="candy" id="help" aria-label="遊び方" title="遊び方">?</button>
+</nav></header>
+<section id="counter" class="box"><div><img class="scoop" alt="" src="assets/shamoji.svg">残り<strong id="left">1,000,000</strong>粒</div><span class="track"><i id="meter"></i></span><span id="progress"></span></section>
+<aside id="kitchen" aria-label="食事の道具とおかず">
+<div id="funds" aria-label="所持ポイント" title="みんなで食べた1粒につき1 pt">
+<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="#ffb41e"/><circle cx="18" cy="18" r="12.4" fill="#ffe55c" stroke="#fff6b7"/><ellipse cx="18" cy="18" rx="5" ry="9" transform="rotate(36 18 18)" fill="#fffcdb" stroke="#be6b19"/></svg>
+<strong id="balance">0</strong> pt</div>
+<button class="box" id="tools"><span>強化<small id="toolStatus"></small></span></button>
+<button class="box" id="dishes"><span>おかず<small id="mealStatus"></small></span></button>
+</aside>
+<section id="panel" class="box">
+<div class="heading">ステータス</div><div id="stats"></div>
+<div id="controls"><div id="bite">ひとくち <strong id="amount">1</strong> 粒</div>
+<button class="candy" id="auto" aria-pressed="false" aria-keyshortcuts="A" title="相棒を食事に誘う（A）"><img class="face" alt=""><span>こめまるを誘う</span></button>
+<button id="friends" title="食卓の仲間を見る"><b></b><small></small></button></div></section>
+<div id="guide" class="box"><img class="face" alt=""><span id="tip"></span></div>
+<div id="viewbar" aria-label="視点の操作">
+<span id="viewtip">右ドラッグで視点移動</span>
+<button id="mode" class="candy">3Dへ</button></div>
+<div id="toast" role="status"></div><div id="combo"></div><div id="warning"></div>
+<dialog id="modal" class="box" aria-labelledby="modalTitle"><div id="modalHead"><h2 id="modalTitle"></h2><button class="candy" id="close" aria-label="閉じる">×</button></div><div id="content"></div></dialog>
+</main>
+<script src="vendor/three.min.js"></script>
+<script src="washitsu.js"></script>
+<script src="sideDish.js"></script>
+<script src="kitchen.js"></script>
+<script src="table3d.js"></script>
+<script>
+'use strict';
+let table=null,spatial=false,drag=null;
+const $=id=>document.getElementById(id), TAU=Math.PI*2, fmt=n=>n.toLocaleString('ja-JP');
+function rng(seed){return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)}
+function setup(canvas,w,h){
+  canvas.width=w;canvas.height=h;
+  const c=canvas.getContext('2d');c.imageSmoothingEnabled=false;return c;
+}
+function painter(c){
+ const r=(x,y,w,h,k)=>{c.fillStyle=k;c.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))};
+ const e=(x,y,a,b,k)=>{for(let j=-Math.floor(b);j<=b;j++){
+    const d=Math.round(a*Math.sqrt(1-j*j/(b+.45)**2));r(x-d,y+j,2*d+1,1,k)
+ }};
+ const l=(x,y,X,Y,k,n=1)=>{const d=Math.ceil(Math.max(Math.abs(X-x),Math.abs(Y-y)))||1;for(let j=0;j<=d;j++)r(x+(X-x)*j/d,y+(Y-y)*j/d,n,n,k)};
+ return {r,e,l}
+}
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const camera={x:0,y:0,tx:0,ty:0};
+const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(x,hi));
+const ease=x=>x*x*(3-2*x);
+const layers={};
+let compact=false,season=0;
+function background(W,mobile){
+ const c=setup($('scenery'),W,300),{r,e,l}=painter(c),u=rng(718),rnd=n=>Math.floor(u()*n),m=Math.round(W/2);
+ compact=mobile;
+ season=Math.floor(total()/250000)%4;
+ const foliage=[['#364c44','#455943','#647038','#888535'],['#566274','#85919b','#c9ccd0','#fff0df'],['#783f53','#c36a75','#f59d9a','#ffd3bd'],['#194740','#347057','#62913d','#aec649']][season];
+ const fields=[['#d3ac4c','#dbbb54','#c89c41','#efbd52'],['#a8bdd1','#e1e4e3','#c9d3db','#fff2d9'],['#729058','#a9bb69','#86a64b','#d0d371'],['#467143','#7ca340','#598c42','#b4c845']][season];
+ function layer(name){
+   const surface=document.createElement('canvas');
+   setup(surface,W,300).drawImage(c.canvas,0,0);layers[name]=surface;c.clearRect(0,0,W,300)
+ }
+ const grad=c.createLinearGradient(0,0,0,126);
+ ['#699ec9','#94cddf','#ffda9e','#ffac71','#ffe598'].forEach((k,i)=>grad.addColorStop(i/4,k));
+ r(0,0,W,160,grad);
+ for(let i=0;i<W/11;i++){
+  const x=rnd(W),y=10+rnd(75),a=8+rnd(28),b=1+rnd(7);
+  for(let j=0;j<6;j++)r(x+rnd(a)-a/2,y+rnd(b),4+rnd(a),1+rnd(3),j>3?'#fff1c4aa':'#fff3ce77')
+ }
+ const sun=m+Math.min(70,W*.24),sy=72;
+ for(let i=5;i>0;i--)e(sun,sy,16+i*5,16+i*5,'#ffec9d22');
+ e(sun,sy,16,16,'#fff9ce');r(sun-26,78,36,2,'#ffda93');r(sun+3,82,31,1,'#ffcc86');
+ for(let i=0;i<6;i++){let x=m-64+rnd(38),y=51+rnd(16);l(x-2,y,x,y+1,'#806158');l(x,y+1,x+2,y-1,'#806158')}
+ layer('sky');
+ for(let j=0;j<3;j++){
+  let z=0;
+  for(let x=0;x<W;x++){
+   z=z*.88+u()*1.8-.9;
+   let y=85+j*12+Math.sin(x*.044+j*5)*7+Math.sin(x*.086+j*8)*3+Math.cos((x-m)*.018)*7+z;
+   r(x,y,1,138-y,['#b0898d','#8c7883','#58666b'][j]);
+   if(j===2)r(x,y-rnd(4),1,7,'#56666a')
+  }
+ }
+ layer('hills');
+ r(0,119,W,53,fields[0]);
+ for(let j=0;j<8;j++){
+   let y=119+j*5;
+   r(0,y,W,3,fields[j%4]);
+   for(let i=0;i<W/4;i++)r(rnd(W),y+rnd(4),1+rnd(6),1,season?fields[rnd(4)]:['#f8d570','#b78039','#fedd79'][rnd(3)])
+ }
+ for(let i=-6;i<=6;i++)l(m+i*32,119,m+i*84,161,'#806334',2);
+ function tree(x,y,s){
+   r(x-1,y-s,3,s,'#564133');
+   for(let j=0;j<30;j++){
+     const dx=(u()-.5)*s*1.6,dy=(u()-.5)*s*.66;
+     e(x+dx,y-s+dy+Math.abs(dx)*.33,1+s*.22,1+s*.22,foliage[clamp(Math.round(1.3-dy*5/s),0,3)])
+   }
+ }
+ for(let i=0;i<W/12;i++)tree(rnd(W),121+rnd(4),3+rnd(7));
+ for(let i=0;i<W/39;i++){
+   let x=rnd(W),y=116+rnd(6),a=8+rnd(9);
+   r(x-a,y-7,2*a,8,'#deb075');r(x-a,y-6,a,7,'#ad7650');
+   for(let t=-a+1;t<a-2;t+=5)r(x+t,y-5,3,5,t>2?'#ffde8d':'#5e4642');
+   for(let t=0;t<6;t++)r(x-a-2+t,y-7-t,2*a+4-t*2,1,t===5?'#987166':'#574954');
+ }
+ for(let i=0;i<18;i++)tree(rnd(W),128+rnd(6),3+rnd(8));
+ for(let side of [-1,1]){
+   const x=m+side*Math.round(W*.345);
+   tree(x,131,29);tree(x+17,132,22);
+   r(x-1,81,2,49,'#493a39');r(x-6,85,13,2,'#493a39');
+   for(let i=0;i<100;i++)r(x+side*i,84+6*Math.sin(i*.033),1,1,'#5a4842')
+ }
+ for(let i=0;i<W*1.7;i++){
+   let x=rnd(W),y=139+rnd(23);l(x,y,x-2+rnd(5),y-rnd(8),season?fields[rnd(4)]:['#ffdb65','#df9736','#805432','#ffbf43'][rnd(4)])
+ }
+ layer('fields');
+ function timber(x,y,w,h){
+   r(x,y,w,h,'#47252a');r(x+1,y+1,w-2,h-2,'#87402c');r(x+2,y+1,w-5,h-4,'#ab5632');r(x+1,y+1,w-2,1,'#f39848');
+   if(h>w)r(x+1,y,1,h,'#ee924a')
+ }
+ for(let x=m-210;x<W;x+=60)timber(x,143,6,27);
+ timber(0,140,W,7);timber(0,157,W,10);
+ const edge=Math.floor(W*(mobile ? .06 : .135));
+ for(const x of [0,W-edge]){
+   r(x,0,edge,162,'#f7ce8c');
+   for(let i=0;i<7;i++)r(x,i*27,edge,5,'#7c3d2a');
+   for(let i=0;i<3;i++)r(x+i*edge/3,4,2,149,'#ffdd9c');
+   for(let i=1;i<3;i++)r(x+Math.floor(edge*i/3),0,4,164,'#87452b');
+   timber(x,0,edge,7);timber(x,153,edge,12)
+ }
+ timber(edge-7,0,13,167);timber(W-edge-6,0,13,167);timber(0,0,W,7);
+ // Wooden table, planks and irregular grain
+ r(0,165,W,135,'#873c27');
+ let y=166;
+ for(let b=0;b<5;b++){
+   const h=18+b*6;
+   r(0,y,W,h,['#e6984c','#d77a3d','#d47a40','#ca6938','#bb5833'][b]);r(0,y,W,2,'#f5a657');r(0,y+h-1,W,1,'#a34c2f');
+   for(let i=0;i<W*h/100;i++){
+     const x=rnd(W),Y=y+2+rnd(h-4),k=u()<.5?'#ffe39633':'#7b2b202f',a=4+rnd(45);
+     r(x,Y,a,1,k);if(u()<.4)r(x+a,Y-1,rnd(11),1,k)
+   }
+   for(let i=0;i<3;i++){const x=rnd(W),Y=y+h/2;e(x,Y,12,2,'#983e262f');e(x,Y,9,1,'#f4904d');e(x,Y,5,0,'#ae522c')}
+   y+=h+1
+ }
+ // Save the unobstructed room behind the 3D table.
+ const floor=document.createElement('canvas');
+ setup(floor,W,300).drawImage(c.canvas,0,0);layers.floor=floor;
+ // Cotton place mat
+ for(let j=0;j<77;j++){
+  const a=116+Math.round(j*.55),y=185+j;
+  r(m-a,y+3,2*a,1,'#70302080');r(m-a,y,2*a,1,j===0||j===76?'#72412a':'#efc681');
+  for(let i=-a+1;i<a;i+=4)r(m+i,y,2,1,j%2?'#efb76a':'#f6d799');
+  for(const d of [-1,1])for(let i of [3,5,6,10])r(m+(a-i)*d,y,1,1,'#ae5037')
+ }
+ if(!mobile){
+  // A glazed cup of tea
+  const x=m+135,y=194;
+  e(x+5,y+28,26,6,'#73351d66');e(x,y+24,15,5,'#4b2924');
+  for(let j=0;j<25;j++){
+   const a=20-Math.floor(j**2/130);
+   r(x-a,y+j,2*a,1,'#37262a');r(x-a+2,y+j,2*a-4,1,'#375450');
+   r(x-a+3,y+j,a,1,'#597964');r(x-a+5,y+j,4,1,'#93a274');
+   if(j===5||j===18)r(x-a+2,y+j,2*a-4,1,'#c0bb7d')
+  }
+  e(x,y,20,8,'#372b29');e(x,y,18,7,'#d1ca92');e(x,y,16,6,'#40462a');e(x,y+1,15,5,'#81832d');e(x-2,y+2,12,3,'#a8a92c');r(x-11,y,6,1,'#eee68c');
+  // Painted chopstick rest and lacquer chopsticks
+  e(m+124,255,13,4,'#69342277');e(m+122,252,11,4,'#543126');e(m+122,251,10,3,'#ffecbb');r(m+119,249,5,5,'#356274');
+  layer('room');
+  for(let j=0;j<2;j++){
+   let x=m+60,y=271+j*5;
+   l(x,y+3,x+118,y-28+j*5,'#79352680',4);
+   l(x,y,x+118,y-31+j*5,'#4a201c',3);l(x,y,x+118,y-31+j*5,'#f4bc62');
+   l(x+71,y-19+j*3,x+118,y-31+j*5,'#50201d',5);l(x+72,y-18+j*3,x+117,y-30+j*5,'#b83121',2);
+   for(let k=0;k<3;k++)r(x+79+k*4,y-21-k+j*3,2,4,'#ffd27a')
+  }
+ }else layer('room');
+ layer('rest');
+ drawScene(performance.now())
+}
+function drawScene(now){
+ const c=$('scenery').getContext('2d'),W=c.canvas.width,{r}=painter(c);
+ const x=camera.x,y=camera.y;
+ // One in-game day takes 24 minutes, starting at sunset.
+ const phase=now/1440000*TAU,night=clamp(Math.sin(phase)*1.65),day=clamp(-Math.sin(phase)*1.5);
+ c.drawImage(layers.sky,0,0);
+ c.drawImage(layers.hills,Math.round(x*3),Math.round(y));
+ c.drawImage(layers.fields,Math.round(x*7),Math.round(y*2));
+ if(night>0){
+  const dusk=c.createLinearGradient(0,0,0,155);
+  dusk.addColorStop(0,'#0d123e');dusk.addColorStop(.38,'#282967');dusk.addColorStop(.65,'#573c76');dusk.addColorStop(1,'#171c4b');
+  c.globalAlpha=.86*night;r(0,0,W,165,dusk);
+  c.globalAlpha=night;
+  const star=rng(78);
+  for(let i=0;i<80;i++){
+   c.globalAlpha=night*(calm ? .8 : .66+.3*Math.sin(now*.0016+i));
+   r(star()*W,star()*78,i%5?1:2,1,'#fff3c4')
+  }
+  c.globalAlpha=night;
+  const moon=Math.round(W/2+Math.min(70,W*.24));
+  painter(c).e(moon,72,19,19,'#ffefbf11');
+  painter(c).e(moon,72,11,11,'#fff4c8');
+  for(let i=0;i<28;i++){
+   const x=star()*W,y=115+star()*6;
+   r(x-1,y-1,4,3,'#ff983b33');r(x,y,2,1,'#ffd883')
+  }
+ }else{
+  const daylight=c.createLinearGradient(0,0,0,112);
+  daylight.addColorStop(0,'#2599de');daylight.addColorStop(.72,'#79d8ff');daylight.addColorStop(1,'#fff6d000');
+  c.globalAlpha=day*.61;r(0,0,W,112,daylight)
+ }
+ c.globalAlpha=1;
+ if(season===1||season===2){
+  for(let i=0;i<36;i++){
+   const t=calm?0:now*.009;
+   r((i*77+t*.5+Math.sin(i+t*.08)*5)%W,(i*41+t*(1+i%3*.25))%162,2,1,season===1?'#fff':'#ffb5bf')
+  }
+ }
+ c.drawImage(spatial?layers.floor:layers.room,0,0);
+ if(!spatial&&compact&&party().length>1)c.drawImage(layers.room,0,165,W,28,0,137,W,28);
+ if(!spatial&&!compact&&selected<0&&!flights.length)c.drawImage(layers.rest,0,0);
+ // Window light falls on the table, leaving the corners in shade.
+ const light=c.createRadialGradient(W/2+38,170,20,W/2,187,Math.max(210,W*.62));
+ light.addColorStop(0,'#fff9a615');light.addColorStop(.56,'#69203209');light.addColorStop(1,'#39112780');
+ r(0,0,W,300,light);
+ if(night){c.globalAlpha=.26*night;r(0,0,W,300,'#272054');c.globalAlpha=1}
+}
+const bowl=document.createElement('canvas'),bc=setup(bowl,204,156);
+function ceramic(){
+ const {r,e}=painter(bc);
+ e(106,143,71,11,'#8e472866');e(103,144,53,9,'#672d2788');
+ e(102,141,45,10,'#47252a');e(102,139,43,10,'#25426a');e(99,138,38,9,'#557ea1');
+ e(102,136,45,10,'#46262b');e(102,134,43,10,'#f6e2b7');
+ for(let x=-98;x<=98;x++){
+   const a=Math.sqrt(1-(x/98.5)**2);
+   const top=Math.round(68-40*a),lip=Math.round(68+40*a),bottom=Math.round(68+75*Math.pow(a,.86));
+   for(let y=top;y<=bottom;y++){
+    const t=y-lip,shade=x>76||bottom-y<6?3:x>55||bottom-y<11||x< -88?2:x>28||x< -71||bottom-y<15?1:0;
+    const blue=['#366ca4','#265489','#243e69','#282e51'][shade],white=['#fff4d4','#eadabb','#c1b9af','#878ba0'][shade];
+    let k=y<lip?(t>-6?'#e2c6a4':t>-10?'#bf9e82':y<top+12?'#818ba6':y<top+19?'#aaa9b7':'#dcc8ae'):white;
+    if(y<top+3||y>bottom-3||Math.abs(x)>96)k='#42252a';
+    else if(y<top+6||t>=-1&&t<2)k='#fff5d8';
+    else if(y<top+8||t>=2&&t<=5||t===8||t===25||t===26||t>=29)k=blue;
+    else if(t>9&&t<25){
+      // Interlocking seigaiha waves
+      for(let j=0;j<3;j++){
+       const dy=t-18-j*6,dx=(Math.abs(x+200+j*10)%20)-10;
+       const d=Math.round(Math.sqrt(dx*dx+dy*dy));
+       if(d<=10&&dy<=0)k=(d===8||d===5||d===2)?white:blue
+      }
+    }
+    r(102+x,y,1,1,k)
+   }
+ }
+}
+ceramic();
+const sprites=[];
+function seedArt(kind,tilt){
+ const a=document.createElement('canvas'),c=setup(a,20,20),{r}=painter(c);
+ const colors=[
+ ['#ad7954','#dfb991','#fff0cc','#fffcef'],
+ ['#80502e','#c18a51','#efc17a','#fff2bd'],
+ ['#341c2e','#52283b','#824457','#c58984'],
+ ['#873f15','#d68221','#ffbd35','#fff1a0'],
+ ['#a65525','#cf7927','#eb9040','#ffe789'],
+ ['#914510','#ea8612','#ffdc21','#fffcca']
+ ][kind];
+ const [w,h]=[[6.6,3.9],[6.8,4.9],[6.5,3.8],[7.6,6.8],[4.9,4.6],[7.3,4.6]][kind];
+ for(let y=-9;y<=9;y++)for(let x=-9;x<=9;x++){
+   const X=x*Math.cos(tilt)+y*Math.sin(tilt),Y=y*Math.cos(tilt)-x*Math.sin(tilt);
+   const d=(X/w)**2+(Y/h)**2;
+   if(d>1)continue;
+   let n=d>.75?0:y+x*.33>h*.36?1:2;
+   if(((x+2)/3)**2+((y+1.7)/1.3)**2<1&&d<.83)n=3;
+   if(kind===1&&Math.abs(Y)<.72&&Math.abs(X)<4)n=1;
+   if(kind===3&&Math.abs(Y-1.5)<1.25&&Math.abs(X-1.7)<2.7)n=1;
+   r(10+x,10+y,1,1,colors[n])
+ }
+ return a
+}
+for(let k=0;k<6;k++)sprites.push(Array.from({length:13},(_,i)=>seedArt(k,(i-6)*.21)));
+const rice=$('rice'),ctx=setup(rice,204,156),spots=[];
+const dist=(a,x,y)=>(a.x-x)**2+(a.y-y)**2;
+function makeSpots(){
+ const u=rng(87);
+ for(let y=9;y<=100;y+=6){
+   for(let x=10+(y%4)*2;x<197;x+=9){
+    let X=Math.round(x+u()*4-2),Y=Math.round(y+u()*4-2);
+    if(((X-102)/92)**2+((Y-56)/(Y<56?48:44))**2<1)spots.push({x:X,y:Y,start:Y,t:Math.floor(u()*13)})
+   }
+ }
+}
+makeSpots();
+// Each slot keeps its old save index. The visible mound is a curved surface
+// projected at a fixed elevation. Depth also controls shading and draw order.
+for(const [i,p] of spots.entries()){
+ const u=(p.x-102)/92,v=(p.start-56)/(p.start<56?48:44);
+ const cap=Math.sqrt(Math.max(0,1-u*u)),bulge=Math.max(0,1-u*u-v*v);
+ p.id=i;p.home=p.x;p.base=67+v*33;
+ p.z=v*86+bulge*21;
+ p.height=Math.max(0,p.base-(67-13*cap+v*46-6*bulge));
+ p.near=spots.map((q,j)=>[j,(p.x-q.x)**2+((p.start-q.start)*1.25)**2])
+   .filter(([j,d])=>j!==i&&d<215).sort((a,b)=>a[1]-b[1]).map(a=>a[0])
+}
+const shades=[0,.11,.23,.35].map(alpha=>sprites.map(row=>row.map(src=>{
+ if(!alpha)return src;
+ const cv=document.createElement('canvas'),c=setup(cv,20,20);
+ c.drawImage(src,0,0);c.globalCompositeOperation='source-atop';c.globalAlpha=alpha;
+ c.fillStyle='#451c1b';c.fillRect(0,0,20,20);return cv
+})));
+let selected=-1,aim=[],keyboard=false,settleUntil=0;
+const drifts=new Map();
+function collapse(indices,n,now,protectedSlots){
+ const eaten=new Set(indices),taken=new Set(),center=spots[indices[0]];
+ const width=Math.min(42,10+Math.sqrt(n)*3.5);
+ // Old hollows settle as the surface moves. Height changes are limited near the rim.
+ for(const p of spots){
+  const dx=p.home-center.home,dz=(p.z-center.z)*.58;
+  const strength=Math.exp(-(dx*dx+dz*dz)/(width*width));
+  const depth=state.dents[p.id];
+  const next=Math.min(16,depth*(n>100?.52:.91)+strength*(7+Math.min(7,Math.sqrt(n))));
+  state.dents[p.id]=Math.round(next*10)/10;
+  p.before=depth;p.fallStart=now
+ }
+ // Roll a higher neighbour into each open boundary slot. The new grain
+ // underneath is revealed at the neighbour's previous location.
+ for(const i of indices){
+  if(state.board[i]<0)continue;
+  const p=spots[i];
+  let best=-1,drop=0;
+  for(const j of p.near){
+   if(eaten.has(j)||taken.has(j)||protectedSlots?.has(j)||state.board[j]<0)continue;
+   const q=spots[j];
+   const slope=q.height-state.dents[j]-p.height+state.dents[i]+(q.start<p.start?2:0);
+   if(slope>drop){best=j;drop=slope}
+  }
+  if(best>=0){
+   const q=spots[best];taken.add(best);
+   [state.board[i],state.board[best]]=[state.board[best],state.board[i]];
+   drifts.set(i,{x:q.x,y:q.y,source:best,turn:q.t,time:now+35,duration:245+60*(i%3)});
+   drifts.set(best,{reveal:true,time:now+70,duration:285})
+  }else drifts.set(i,{reveal:true,time:now+25,duration:280});
+ }
+ settleUntil=now+440;
+ if(calm){drifts.clear();settleUntil=0}
+}
+function drawBowl(now=performance.now()){
+ if(spatial){table.updateGrains(now);return}
+ const depletion=total()/goal,fill=1-depletion*.58-clamp((depletion-.98)*50)*.42;
+ const sorted=[];
+ for(const p of spots){
+  const k=state.board[p.id],roll=drifts.get(p.id);
+  const f=calm?1:clamp((now-(p.fallStart??-500))/300);
+  const dent=(p.before||0)*(1-ease(f))+state.dents[p.id]*ease(f);
+  const h=Math.max(0,p.height-dent)*fill;
+  const z=p.z;
+  p.x=p.home+camera.x*h*.063;
+  p.y=p.base-h+camera.y*h*.041;
+  p.turn=p.t;
+  p.scale=.985+z*.0017;
+  p.order=z*.44+h*.75+(k===3||k===5?13:0);
+  let dark=clamp((p.home-118)/80)+clamp((z-10)/90)+dent*.165*fill;
+  if(roll){
+   const a=clamp((now-roll.time)/roll.duration);
+   if(a>=1)drifts.delete(p.id);
+   else if(roll.reveal){
+    p.y+=4*(1-a);p.scale*=.68+.32*a;dark+=3*(1-a);p.order-=10*(1-a)
+   }else{
+    const t=ease(a);
+    p.x=roll.x+(p.x-roll.x)*t;
+    p.y=roll.y+(p.y-roll.y)*t*t-Math.sin(a*Math.PI)*1.8;
+    p.turn=clamp(Math.round(roll.turn+(p.t-roll.turn)*t+Math.sin(a*Math.PI)*4),0,12);
+    p.order+=12*(1-a)
+   }
+  }
+  p.shade=clamp(Math.round(dark),0,3);
+  if(k>=0)sorted.push(p)
+ }
+ sorted.sort((a,b)=>a.order-b.order);
+ ctx.clearRect(0,0,204,156);ctx.drawImage(bowl,0,0);
+ const {e}=painter(ctx);
+ if(remaining()>spots.length){
+  for(const s of sorted)ctx.drawImage(shades[2][0][12-s.t],Math.round(s.x)-9,Math.round(s.y)-8)
+ }
+ for(const s of sorted){
+  const k=state.board[s.id],w=Math.round(20*s.scale);
+  e(s.x+1,s.y+3,k===3?7:6,k===3?5:3,'#51231b58');
+  ctx.drawImage(shades[s.shade][k][s.turn],Math.round(s.x-w/2),Math.round(s.y-w/2),w,w)
+ }
+ if(selected>=0){
+  const {r,e}=painter(ctx);
+  for(const i of aim.slice(1)){
+    const s=spots[i];e(s.x,s.y,3,3,'#ffb11888');e(s.x,s.y,1,1,'#fff8cf')
+  }
+  const s=spots[selected];
+  for(const d of [-1,1])for(const v of [-1,1]){
+   const x=s.x+d*9,y=s.y+v*8;
+   for(const [w,k] of [[3,'#662b15'],[1,'#fff35b']]){
+    r(x-(d>0?4:0)-(w-1)/2,y-(w-1)/2,4+w,w,k);
+    r(x-(w-1)/2,y-(v>0?4:0)-(w-1)/2,w,4+w,k)
+   }
+  }
+  ctx.drawImage(sprites[state.board[selected]][s.t],s.x-10,s.y-11)
+ }
+}
+function drawSeats(){
+ if(spatial)return;
+ const rect=rice.getBoundingClientRect(),scale=rect.width/204;
+ const c=setup($('seats'),Math.round(innerWidth/scale),Math.round(innerHeight/scale));
+ c.translate(Math.round(rect.left/scale),Math.round(rect.top/scale));
+ const {e,r}=painter(c);
+ for(const d of party()){
+  if(d.id!==2&&d.id!==3)continue;
+  const [x,y,s]=seat(d.id),top=Math.round(y+20*s);
+  const base=Math.max(top+12,Math.round((innerHeight*(compact ? .48 : .569)-rect.top)/scale));
+  e(x,base,23,4,'#5a291958');
+  for(const a of [-17,11]){
+   r(x+a,top,6,base-top,'#522927');r(x+a+1,top,4,base-top-2,'#ae502b');
+   r(x+a+1,top,1,base-top-3,'#ef9960')
+  }
+  r(x-14,top+11,28,4,'#5b2f20');r(x-14,top+12,28,1,'#c17943');
+  r(x-22,top,44,7,'#532c29');r(x-21,top+1,42,4,'#ad542a');
+  r(x-21,top+1,42,1,'#f5b165');
+  e(x,top,23,4,'#532c29');e(x,top-1,22,3,d.scarf);e(x,top-2,20,2,d.trim)
+ }
+}
+function layout(){
+ const w=$('game').clientWidth,h=$('game').clientHeight,mobile=matchMedia('(max-aspect-ratio:6/5),(max-width:760px) and (orientation:portrait)').matches;
+ if(spatial){compact=mobile;setup($('fx'),w,h);table.resize(w,h);drawBowl();return}
+ background(Math.round(w/h*300),mobile);
+ const many=party().length>1;
+ const width=Math.min(w*(mobile ? (many ? .73 : .96) : (many ? .418 : .492)),h*(mobile ? (many ? .435 : .53) : (many ? .66 : .718)));
+ Object.assign(rice.style,{width:width+'px',height:width*156/204+'px',left:(w-width)/2+'px',top:(h*(mobile ? .493 : .555)-width*72/204)+'px'});
+ setup($('fx'),w,h);drawSeats();drawBowl()
+}
+const types=[
+ {name:'白米',stat:'スタミナ',face:'assets/character_02.png',color:'#f6ad24',step:16,effect:'ひとくちごとの待ち時間が短くなる。',fact:'ごはんの炭水化物は、体を動かしたり、脳が働いたりするためのエネルギー源になるよ。',url:'https://www.maff.go.jp/j/heya/kodomo_sodan/0011/02-2.html'},
+ {name:'もち麦',stat:'腸内環境',face:'assets/character_05.png',color:'#83b644',step:6,effect:'連続で食べたときの待ち時間が短くなる。',fact:'もち麦は大麦の仲間。おなかの調子を整える食物繊維が含まれているよ。',url:'https://www.maff.go.jp/j/heya/sodan/1505/01.html'},
+ {name:'黒米',stat:'咀嚼力',face:'assets/character_06.png',color:'#a687cf',step:5,effect:'一度にたくさん食べても、かむ時間が短くなる。',fact:'黒米はぬかの部分に紫色の色素があるお米。白米と一緒に炊くと、どんな色になるかな？',url:'https://www.naro.go.jp/laboratory/tarc/rice_faq/color/025200.html'},
+ {name:'大豆',stat:'筋力',face:'assets/character_01.png',color:'#f07145',step:3,effect:'一口でつまめる粒が増える。まずは大豆を3粒！',fact:'大豆に含まれるたんぱく質は、筋肉など、体をつくる材料になるよ。',url:'https://www.maff.go.jp/j/syouan/keikaku/soukatu/okome_majime/content/health.html'},
+ {name:'あわ',stat:'持久力',face:'assets/character_12.png',color:'#56afd6',step:4,effect:'次のひとくちまでコンボが続く時間が延びる。',fact:'あわには鉄が含まれているよ。鉄は、体じゅうに酸素を運ぶヘモグロビンの材料のひとつ。',url:'https://fooddb.mext.go.jp/details/details.pl?ITEM_NO=1_01002_7'},
+ {name:'黄金米',stat:'幸運',face:'assets/character_07.png',color:'#f9c334',step:1,effect:'キラキラ光る黄金米が出やすくなる。',fact:'この黄金米は、このお茶碗だけに現れる架空のレア米。見つけたあなたはラッキー！',url:''}
+];
+const order=[3,0,2,1,4,5],goal=1000000,saveKey='hitotsubu-local-v1';
+const power=[0,3,12,35,120,400,1100,2500,6000,12000,24000,39000,53000,58000];
+const sizes=[1,2,3,4,5,7,9,12,16,21,30,50,100,500];
+const limits=types.map((t,i)=>i===3?power:[0,...Array.from({length:13},(_,j)=>Math.round(t.step*2.25**j))]);
+const total=()=>state.count.reduce((a,b)=>a+b,0),remaining=()=>goal-total();
+function level(i){return limits[i].filter(v=>state.count[i]>=v).length}
+function size(personal=true){return biteSize(level(3),personal)}
+function newGrain(lv){
+ const p=Math.random();
+ return p<.003+.00055*(lv-1)?5:p<.069?3:p<.14?4:p<.245?2:p<.406?1:0
+}
+function fresh(round=1){
+ const board=spots.map(()=>newGrain(1));
+ // Keep an easy-to-reach first objective and one sparkling grain.
+ const near=(x,y)=>spots.reduce((best,s,i)=>dist(s,x,y)<dist(spots[best],x,y)?i:best,0);
+ for(const [x,y] of [[103,56],[60,63],[125,34],[148,74]])board[near(x,y)]=3;
+ board[near(75,37)]=5;
+ return {kitchen:newKitchen(),board,dents:spots.map(()=>0),count:types.map(()=>0),clicks:0,partnerGrains:0,shares:diners.map(()=>0),best:0,round,audio:true}
+}
+function restore(){
+ try{
+  const s=JSON.parse(localStorage.getItem(saveKey));
+  if(s&&s.count.length===6&&s.count.every(n=>Number.isInteger(n)&&n>=0)&&s.board.length===spots.length&&s.board.every(v=>Number.isInteger(v)&&v>=-1&&v<6)&&s.board.filter(v=>v>=0).length===Math.min(spots.length,goal-s.count.reduce((a,b)=>a+b,0)))return s
+ }catch{}
+ return fresh()
+}
+// Each grain has a companion, a seat, a preferred food and an independent clock.
+const diners=[
+ ['こめまる',0,0,1700,'#fffbe8','#eac69a','#368465','#86c861'],
+ ['まめすけ',30,3,1950,'#ffcf72','#df8a37','#276396','#8ad5ed'],
+ ['むぎぽん',300,1,1880,'#ffe3b0','#c68c53','#bb4c30','#ffac5c'],
+ ['くろもち',3000,2,2100,'#816190','#503961','#e08a22','#ffe790'],
+ ['あわぴよ',30000,4,1580,'#ffe458','#e89f21','#bc4d68','#ff99ac'],
+ ['きんまる',300000,5,1790,'#fff2a6','#faba36','#823d7f','#df89c7']
+].map(([name,at,food,pace,cream,shade,scarf,trim],id)=>({
+ id,name,at,food,pace,cream,shade,scarf,trim,start:0,due:0,target:-1,meal:null,arrival:-Infinity
+}));
+const party=()=>diners.filter(d=>d.at<=total());
+let dining=false,arrivalUntil=0;
+let state=restore(),combo=0,expires=0,nextBite=0,toastTimer,comboTimer,keyboardIndex=0;
+loadKitchen();
+if(!Number.isSafeInteger(state.partnerGrains)||state.partnerGrains<0||state.partnerGrains>total())state.partnerGrains=0;
+// Older saves only had Kome-maru's count.
+if(!Array.isArray(state.shares)||state.shares.length!==diners.length||
+ !state.shares.every(n=>Number.isSafeInteger(n)&&n>=0)||state.shares.reduce((a,b)=>a+b,0)!==state.partnerGrains)
+ state.shares=diners.map(d=>d.id===0?state.partnerGrains:0);
+if(!Array.isArray(state.dents)||state.dents.length!==spots.length||!state.dents.every(v=>Number.isFinite(v)&&v>=0&&v<=16))state.dents=spots.map(()=>0);
+function save(){
+ try{localStorage.setItem(saveKey,JSON.stringify(state));$('warning').textContent=''}
+ catch{$('warning').textContent='保存できません。ブラウザの保存設定をご確認ください。'}
+}
+const badges=[
+ ['いただきます','初めて一粒食べた',()=>total()>0],
+ ['ふた粒いっしょ','大豆を3粒食べた',()=>state.count[3]>=3],
+ ['金のつぶ','黄金米を見つけて食べた',()=>state.count[5]>0],
+ ['雑穀博士','全6種類を食べた',()=>state.count.every(n=>n>0)],
+ ['お箸の達人','30コンボを達成した',()=>state.best>=30],
+ ['千粒の道も一粒から','合計1,000粒食べた',()=>total()>=1000],
+ ['おなかの味方','もち麦を10,000粒食べた',()=>state.count[1]>=10000],
+ ['畑のボディビルダー','大豆を10,000粒食べた',()=>state.count[3]>=10000],
+ ['折り返し地点','50万粒食べた',()=>total()>=500000],
+ ['米粒に宿る七人の神様','777,777粒食べた',()=>total()>=777777],
+ ['ごちそうさまでした','100万粒を完食した',()=>total()===goal]
+];
+function notify(text){
+ if(performance.now()<arrivalUntil)return;
+ $('toast').textContent=text;$('toast').classList.add('show');
+ clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),1950)
+}
+function face(i){
+ return '<img class="face" src="'+types[i].face+'" alt="" draggable="false">'
+}
+function createStats(){
+ $('auto').querySelector('img').src=types[0].face;
+
+ for(const i of order){
+  const btn=document.createElement('button'),t=types[i];btn.className='stat';
+  btn.innerHTML=face(i)+'<div><span>'+t.stat+'<b id="lv'+i+'"></b></span><div class="track"><i style="background:'+t.color+'" id="bar'+i+'"></i></div></div>';
+  btn.title=t.name+'　'+t.effect;btn.onclick=()=>book(i);
+  $('stats').append(btn);btn.setAttribute('aria-label',t.name+'の図鑑　'+t.stat);
+ }
+}
+function update(){
+ $('left').textContent=fmt(remaining());$('meter').style.width=remaining()/goal*100+'%';
+ $('progress').textContent=total()?fmt(total())+' 粒 食べた　・　'+(total()/10000).toFixed(4).replace(/\.?0+$/,'')+' %':'';
+ for(const i of order){
+  const v=level(i),lo=limits[i][v-1],hi=limits[i][v];
+  $('lv'+i).textContent='Lv.'+v;$('bar'+i).style.width=(hi?(state.count[i]-lo)/(hi-lo)*100:100)+'%';
+ }
+ $('amount').textContent=size();$('sound').setAttribute('aria-pressed',state.audio);
+ refreshFriends();
+ $('sound').title=state.audio?'効果音をオフ':'効果音をオン';
+ hint()
+}
+function hint(){
+ let message;
+ if(!remaining())message='ごちそうさまでした！';
+ else if(selected>=0){
+  const i=state.board[selected],t=types[i],bonus=aim.filter(j=>state.board[j]===i).length;
+  message='<em>'+t.name+'</em>　'+t.stat+' ＋'+bonus+(aim.length>1?'　計 '+Math.min(size(),remaining())+' 粒':'')
+ }else if(dining)message='<em>'+(party().length===1?'こめまる':'仲間'+party().length+'人')+'</em>　'+fmt(state.partnerGrains)+' 粒 食べたよ！';
+ else if(!total()&&spatial)message=matchMedia('(pointer:coarse)').matches?'好きな粒を<em>タップ</em>して食べよう！':'好きな粒を<em>左クリック</em>して食べよう！';
+ else if(!total())message='好きな粒を<em>'+(matchMedia('(pointer:coarse)').matches?'タップ':'クリック')+'</em>して食べよう！';
+ else if(size()===1)message='丸くて黄色い<em>大豆</em>をあと '+(3-state.count[3])+' 粒で筋力アップ！';
+ else if(level(3)<sizes.length)message='<em>大豆</em> あと '+fmt(power[level(3)]-state.count[3])+' 粒で一口 '+fmt(biteSize(level(3)+1))+' 粒！';
+ else message='豊穣の神！　最後の一粒まで味わおう';
+ const guide=$('guide').querySelector('img');
+ const grain=selected>=0?state.board[selected]:0;
+ const src=(types[grain]||types[0]).face;
+ if(guide.getAttribute('src')!==src)guide.src=src;
+ $('tip').innerHTML=message
+}
+function scoop(index,count,avoid){
+ const s=spots[index];
+ return spots.filter(p=>state.board[p.id]>=0)
+  .map(p=>[p.id,(spatial?table.distance(p.id,index):dist(p,s.x,s.y))+(avoid?.has(p.id)?100000:0)])
+  .sort((a,b)=>a[1]-b[1]).slice(0,count).map(([i])=>i)
+}
+function choose(index){
+ selected=index;aim=[];
+ if(index>=0){
+  keyboardIndex=index;
+  aim=scoop(index,size())
+ }
+ drawBowl();hint()
+}
+let hover=null;
+function pointer(event){
+ const rect=rice.getBoundingClientRect(),x=(event.clientX-rect.left)*204/rect.width,y=(event.clientY-rect.top)*156/rect.height;
+ hover=event.pointerType==='touch'?null:{x,y};
+ targetAt(x,y,!hover)
+}
+function targetAt(x,y,touch=false){
+ if(spatial){
+  const best=table.pick(x/204,y/156,touch);
+  rice.style.cursor=best<0?'default':'pointer';
+  if(best!==selected)choose(best);
+  return
+ }
+ let best=-1,score=(touch?14:10)**2;
+ spots.forEach((p,i)=>{
+  const k=state.board[i];if(k<0)return;
+  const d=dist(p,x,y)*((k===3||k===5) ? .65 : 1);
+  if(d<=score){best=i;score=d}
+ });
+ rice.style.cursor=best>=0&&!calm?'none':'default';
+ if(best!==selected)choose(best)
+}
+let audio;
+function chew(k){
+ const pitch=[370,290,250,315,480,760][k];
+ tone(pitch,.105,.065,0,.42);tone(165,.106,.032,.09,.6);
+ if(!state.audio||!audio)return;
+ // Filtered, short noise bursts give each grain a different bite.
+ const [freq,length,repeats]=[[590,.078,1],[1320,.046,2],[1900,.054,2],[920,.095,2],[2700,.036,3],[3750,.044,1]][k];
+ const count=Math.ceil(audio.sampleRate*length),buf=audio.createBuffer(1,count,audio.sampleRate),data=buf.getChannelData(0);
+ for(let j=0;j<count;j++)data[j]=(Math.random()*2-1)*Math.sin(Math.PI*j/count)**.46*(1-j/count);
+ for(let j=0;j<repeats;j++){
+  const src=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain();
+  src.buffer=buf;filter.type='bandpass';filter.frequency.value=freq*(1-.12*j);
+  gain.gain.value=.066/(1+j*.65);src.connect(filter);filter.connect(gain);gain.connect(audio.destination);
+  src.start(audio.currentTime+.055+j*.046)
+ }
+ if(k===5)tone(1180,.31,.025,.08,1.32)
+}
+function tone(freq,duration,volume=.042,delay=0,sweep=1.1){
+ if(!state.audio)return;
+ try{
+  audio??=new AudioContext();if(audio.state==='suspended')audio.resume();
+  const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+delay;
+  o.type='sine';o.frequency.setValueAtTime(freq,t);o.frequency.exponentialRampToValueAtTime(freq*sweep,t+duration);
+  g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(volume,t+.009);g.gain.exponentialRampToValueAtTime(.0001,t+duration);
+  o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+duration+.01)
+ }catch{}
+}
+function eat(partner=null){
+ const withPartner=partner!==null;
+ const now=performance.now();
+ if(!remaining()||$('modal').open||(!withPartner&&(now<nextBite||selected<0)))return;
+ if(withPartner&&tired(partner))return;
+ const previous=party().length;
+ const reserved=withPartner?new Set(aim):null;
+ if(withPartner)for(const other of diners)if(other!==partner&&other.target>=0&&other.target!==partner.target)reserved.add(other.target);
+ const target=withPartner?partner.target:selected;
+ if(target<0||state.board[target]<0)return;
+ const n=Math.min(size(!withPartner),remaining()),indices=scoop(target,n,reserved);
+ const first=indices[0],k=state.board[first],before=size(),lv=types.map((_,i)=>level(i)),done=badges.map(b=>b[2]());
+ const discovery=state.count[k]===0;
+ if(withPartner){state.partnerGrains+=n;state.shares[partner.id]+=n;useEnergy(partner)}
+ else{combo=now<expires?combo+1:1;state.best=Math.max(state.best,combo)}
+ state.clicks++;
+ // After the bite, leave exactly one visible layer, or all remaining grains near the end.
+ const visible=state.board.filter(v=>v>=0).length;
+ const refills=Math.min(spots.length,remaining()-n)-(visible-indices.length);
+ const payload=indices.map(i=>({...spots[i],k:state.board[i],world:spatial?table.position(i):null}));
+ indices.forEach((index,j)=>{
+    state.count[state.board[index]]++;
+    state.board[index]=j<refills?newGrain(lv[5]):-1
+ });
+ // A full scoop can include grains underneath the visible layer.
+ for(let j=indices.length;j<n;j++)state.count[newGrain(lv[5])]++;
+ collapse(indices,n,now,reserved);
+ if(previous<party().length){
+  if(previous===1)layout();else drawSeats();
+  const joined=party().slice(previous);
+  for(const guest of joined){
+   guest.arrival=now;
+   if(dining)schedulePartner(guest,now,1120+guest.id*90)
+  }
+  notify(joined.map(guest=>guest.name).join('と')+'が仲間になった！');
+  arrivalUntil=now+2150;
+  [523,659,784,1047].forEach((hz,j)=>tone(hz,.25,.033,j*.11,1))
+ }
+ if(!spatial&&season!==Math.floor(total()/250000)%4)background($('scenery').width,compact);
+ if(!withPartner){
+  const delay=268-9*(level(0)-1)-(combo>1?4*level(1):0)+(n>1?90-6*level(2):0);
+  nextBite=now+delay*toolDelay()/foodSpeed();expires=nextBite+900+120*level(4);
+  clearTimeout(comboTimer);
+  $('combo').textContent=combo+' COMBO';$('combo').classList.toggle('show',combo>=2);
+  comboTimer=setTimeout(()=>{$('combo').classList.remove('show')},expires-now)
+ }
+ const earned=badges.filter((b,i)=>!done[i]&&b[2]()),ups=order.filter(i=>lv[i]<level(i));
+ if(size()>before)notify('筋力アップ！　一口で '+size()+' 粒 食べられるよ');
+ else if(discovery)notify(['白米の炭水化物はエネルギー源！','もち麦の食物繊維はおなかの調子を整えるよ','黒米の紫色はアントシアニン！','大豆のたんぱく質は筋肉の材料！','あわに含まれる鉄は酸素を運ぶ手助けをするよ','黄金米を発見！　幸運アップ！'][k]);
+ else if(earned.length)notify('実績獲得　「'+earned[0][0]+'」');
+ else if(ups.length)notify(ups.map(i=>types[i].stat+' Lv.'+level(i)).join('　')+' ↑');
+ if(now>=arrivalUntil&&(ups.length||earned.length))[523,659,784].forEach((f,i)=>tone(f,.25,.036,i*.085,1));
+ if(withPartner){
+  partner.meal={time:now,payload,n};
+  tone(730+partner.id*48,.08,.018/Math.sqrt(party().length),.35,.65);
+  choose(selected>=0&&state.board[selected]>=0?selected:-1)
+ }else{
+  chew(k);fly(payload,n);choose(-1);
+  if(keyboard&&remaining())choose(state.board[first]!==-1?first:state.board.findIndex(v=>v>=0))
+ }
+ update();save();
+ if(!remaining()){invite(false);clearTimeout(comboTimer);$('combo').classList.remove('show');setTimeout(finish,withPartner?900:480)}
+}
+function refreshFriends(){
+ const count=party().length,next=diners[count];
+ const btn=$('auto');
+ btn.disabled=!remaining();
+ btn.setAttribute('aria-pressed',String(dining));
+ btn.querySelector('span').textContent=dining?'休ませる':count===1?'こめまるを誘う':'みんなを誘う';
+ btn.title=btn.textContent+'（A）';
+ $('friends').querySelector('b').textContent='仲間 '+count+'/'+diners.length;
+ $('friends').querySelector('small').textContent=next?'あと '+fmt(next.at-total())+' 粒':'全員集合！';
+ kitchenHUD()
+}
+function schedulePartner(partner,now,delay){
+ partner.start=now;partner.due=now+delay/foodSpeed();partner.target=-1;
+}
+function invite(on){
+ if(dining===on||on&&!remaining())return;
+ dining=on;
+ for(const guest of diners)guest.target=-1;
+ refreshFriends();hint();
+ if(on){
+  resumePartner();
+  notify(party().every(tired)?'体力が戻ると自動で食べ始めるよ':party().length>1?'みんなで、いただきます！':'こめまる「いっしょに食べよう！」');
+  tone(494,.1,.03);tone(659,.18,.03,.1)
+ }
+}
+function advancePartner(partner,now){
+ if(tired(partner)||now<partner.due-420)return;
+ if(partner.target<0||state.board[partner.target]<0||aim.includes(partner.target)){
+  const visible=spots.filter(p=>state.board[p.id]>=0);
+  const busy=new Set([...aim,...diners.map(d=>d.target)]);
+  const free=visible.filter(p=>!busy.has(p.id));
+  const [x,y]=seat(partner.id);
+  const range=p=>spatial?table.toSeat(p.id,partner.id):dist(p,x,y);
+  const near=(free.length?free:visible).sort((p,q)=>range(p)-range(q)).slice(0,38);
+  const favorite=near.filter(p=>state.board[p.id]===partner.food);
+  const choices=favorite.length&&Math.random()<.33?favorite:near;
+  if(!free.length&&state.board[partner.target]>=0&&now<partner.due)return;
+  partner.target=choices[Math.floor(Math.random()*choices.length)].id
+ }
+ if(now>=partner.due){
+  eat(partner);
+  if(dining&&!tired(partner))schedulePartner(partner,now,partner.pace-22*(level(0)-1))
+ }
+}
+function advanceParty(now){
+ if(!dining||document.hidden||$('modal').open||!remaining())return;
+ const guests=party();
+ for(const guest of guests){
+  if(!dining)break;
+  advancePartner(guest,now)
+ }
+ const progress=Math.max(0,...guests.filter(g=>!tired(g)).map(g=>clamp((now-g.start)/(g.due-g.start))));
+ $('auto').style.setProperty('--cycle',progress.toFixed(2))
+}
+$('auto').onclick=()=>invite(!dining);
+window.addEventListener('keydown',ev=>{
+ if(ev.code==='KeyA'&&!ev.ctrlKey&&!ev.altKey&&!ev.metaKey&&!ev.repeat&&!ev.isComposing&&!$('modal').open){
+  ev.preventDefault();invite(!dining)
+ }
+});
+function resumePartner(){
+ if(dining&&!document.hidden&&!$('modal').open){
+  const now=performance.now();
+  for(const guest of party())schedulePartner(guest,now,850+guest.id*320)
+ }
+}
+document.addEventListener('visibilitychange',resumePartner);
+$('modal').addEventListener('close',resumePartner);
+window.addEventListener('pointermove',ev=>{
+ if(spatial||calm||ev.pointerType!=='mouse'||ev.buttons!==2||$('modal').open)return;
+ camera.tx=clamp(1-2*ev.clientX/innerWidth,-1,1);
+ camera.ty=clamp(1-2*ev.clientY/innerHeight,-1,1)
+});
+window.addEventListener('pointerup',()=>{camera.tx=camera.x;camera.ty=camera.y});
+rice.addEventListener('pointermove',ev=>{if(!drag&&ev.pointerType!=='touch'){keyboard=false;pointer(ev)}});
+rice.addEventListener('pointerleave',()=>{hover=null;if(!keyboard)choose(-1)});
+rice.addEventListener('click',ev=>{if(ev.button!==0||drag)return;if(!remaining()){finish();return}keyboard=false;pointer(ev);eat()});
+rice.onkeydown=ev=>{
+ const dir={ArrowUp:[0,-1],ArrowRight:[1,0],ArrowDown:[0,1],ArrowLeft:[-1,0]}[ev.key];
+ if(!dir&&![' ','Enter'].includes(ev.key))return;
+ ev.preventDefault();keyboard=true;hover=null;
+ if(!remaining()){finish();return}
+ if(selected<0)choose(state.board[keyboardIndex]>=0?keyboardIndex:state.board.findIndex(v=>v>=0));
+ if(dir){
+  let score=Infinity,best=selected;
+  spots.forEach((s,i)=>{
+   const dx=s.x-spots[selected].x,dy=s.y-spots[selected].y,d=dx*dir[0]+dy*dir[1],v=d+Math.abs(dx*dir[1]-dy*dir[0])*2;
+   if(state.board[i]>=0&&d>2&&v<score){score=v;best=i}
+  });choose(best)
+ }else if(!ev.repeat)eat()
+};
+rice.onblur=()=>{keyboard=false;choose(-1)};
+const fx=$('fx'),ink=fx.getContext('2d'),flights=[];
+function fly(payload,n){flights.push({time:performance.now(),payload,n})}
+function steam(x,y,t,h){
+ const {r}=painter(ink);
+ for(let i=0;i<3;i++){
+  const phase=(t*.00039+i*.333)%1;
+  for(let j=0;j<16;j++){
+   const f=phase-j*.017;
+   if(f<0)continue;
+   const dx=Math.sin(f*8+t*.001)*3+Math.sin(f*4+t*.0006)*3+(i-1)*5;
+   ink.globalAlpha=Math.sin(Math.PI*f)*Math.sin(Math.PI*j/16)*.36;
+   r(x+dx,y-f*h,2+Math.round(f*2),2,'#fffce7')
+  }
+ }
+ ink.globalAlpha=1
+}
+// Lacquered chopsticks rotate around a grip, with a wider gap at the tips.
+function chopstick(x,y,side,gap,reach,angle,shadow){
+ ink.save();ink.translate(x,y);ink.rotate(angle);
+ const {r}=painter(ink);
+ for(let j=0;j<reach;j++){
+  const f=j/reach,a=side*(gap*(1-f)+5*f),w=1+Math.floor(f*2.7);
+  if(shadow){r(j,a-w,1,w*2+1,'#432021');continue}
+  const lacquer=f>.54,band=(f>.62&&f<.64)||(f>.66&&f<.68)||(f>.935&&f<.96);
+  r(j,a-w,1,w*2+1,'#45211b');
+  r(j,a-w+1,1,2*w-1,band?'#f6b83d':lacquer?lacquers[state.kitchen.rank]:'#d58743');
+  r(j,a-w+1,1,1,band?'#fffca0':lacquer?'#ffd47e':'#ffe5a3')
+ }
+ ink.restore()
+}
+function utensils(p,progress,payload){
+ const close=ease(clamp(progress*5)),lift=clamp((progress-.18)/.82);
+ const x=p.x+lift*lift*49,y=p.y-58*lift*lift+1.4*Math.sin(close*Math.PI);
+ if(usesPaddle()||usesSpoon()){
+  const paddle=usesPaddle();
+  ink.save();ink.translate(x,y);ink.rotate(-.35-lift*.17);
+  ink.globalAlpha=clamp(1-lift**4);
+  if(paddle){
+   const img=$('tools').querySelector('.paddle');
+   ink.rotate(.12);if(img.naturalWidth)ink.drawImage(img,-18,-39,100,52)
+  }else{
+   const {l,e}=painter(ink);
+   l(6,-2,81,-2,'#563829',6);l(7,-1,81,-1,'#c4dce2',4);
+   e(0,0,15,10,'#563829');e(0,-1,14,8,'#cce6ed');e(0,-1,11,6,'#88a7b7')
+  }
+  if(payload)payload.slice(0,paddle?14:6).forEach((q,j)=>{
+   const a=j*2.4,r=3*Math.sqrt(j);
+   ink.drawImage(sprites[q.k][q.turn],Math.cos(a)*r-10,Math.sin(a)*r*.65-12,20,20)
+  });
+  ink.restore();return
+ }
+ const gap=(payload&&payload.length>1?11:9)-close*4;
+ const angle=-.39+.0016*(p.y-50)-lift*.16;
+ const reach=125+lift*17;
+ ink.globalAlpha=clamp(1-lift**4);
+ for(const side of [-1,1]){
+  ink.globalAlpha=.2*(1-lift);
+  chopstick(x+3,y+5+lift*15,side,gap,reach,angle,true)
+ }
+ ink.globalAlpha=clamp(1-lift**4);
+ chopstick(x,y,-1,gap,reach,angle,false);
+ if(payload){
+  for(const q of payload.slice(0,32).reverse()){
+   const dx=(q.x-p.x)*(1-.55*close),dy=(q.y-p.y)*(1-.58*close),w=20+Math.round(lift*6);
+   ink.drawImage(sprites[q.k][q.turn],Math.round(x+dx-w/2),Math.round(y+dy-w/2),w,w)
+  }
+ }
+ chopstick(x,y,1,gap,reach,angle,false);
+ ink.globalAlpha=1
+}
+const buddySprite=document.createElement('canvas'),buddyInk=setup(buddySprite,54,60);
+function seat(id){
+ if(party().length===1)return compact?[178,8,1.04]:[232,54,1.58];
+ const seats=compact?
+ [[215,62,1.01],[-11,62,1.01],[20,4,1.04],[184,4,1.04],[12,127,1.09],[192,127,1.09]]:
+ [[232,52,1.32],[-16,62,1.08],[16,5,1.13],[188,5,1.13],[0,126,1.2],[200,130,1.2]];
+ return seats[id]
+}
+function portrait(guest,age,chewing,bob,s,now){
+ const {id,cream,shade,scarf,trim}=guest;
+ const dark='#492525',face=id===3?'#fff5c1':dark;
+ const {r,e,l}=painter(buddyInk);
+ buddyInk.clearRect(0,0,54,60);buddyInk.save();buddyInk.translate(27,33);
+ e(1,20-bob/s,19,3,'#451e2460');
+ for(const d of [-1,1]){
+  e(d*9,18-bob/s,5,3,dark);e(d*9,18-bob/s,4,2,'#ec9344')
+ }
+ if(id===0){
+  l(-1,-15,-1,-24,dark,2);
+  for(const d of [-1,1]){
+   const a=d===1?-29:-26;
+   for(let i=0;i<3;i++){
+    const c=[dark,'#548339','#a9d84d'][i];
+    l(0,-22,d*10,a,c,5-i);
+    e(d*8,a+2,5-i,4-i,c)
+   }
+   r(d*8-1,a,4,1,'#e6ef77')
+  }
+ }else if(id===1){
+  for(const d of [-1,1]){
+   e(d*13,-15,6,6,dark);e(d*13,-15,5,5,cream);e(d*13,-15,3,3,'#de8741')
+  }
+ }else if(id===2){
+  for(const d of [-1,1]){
+   l(d*5,-17,d*13,-29,dark,2);
+   for(let j=0;j<3;j++){
+    const a=d*(7+j*3),b=-19-j*4;
+    e(a,b,4,3,dark);e(a,b,3,2,'#f5a73e');r(a-1,b-1,3,1,'#ffed89')
+   }
+  }
+ }else if(id===3){
+  for(const d of [-1,1])for(let j=0;j<17;j++){
+   const x=d*13-Math.floor(j*.55);
+   r(x,j-26,1+j,1,dark);if(j>3)r(x+1,j-26,j-1,1,j>7?'#ed91a3':cream)
+  }
+ }else if(id===4){
+  for(let j=-1;j<2;j++){
+   e(6*j,-23+2*Math.abs(j),4,6,dark);e(6*j,-23+2*Math.abs(j),3,5,'#ff8b2d')
+  }
+ }else{
+  r(-12,-28,25,12,dark);r(-11,-27,23,10,'#efa127');
+  for(const a of [-10,0,10]){
+   e(a,-28,3,3,dark);e(a,-28,2,2,'#ffed59');r(a-2,-27,5,6,'#ffed59')
+  }
+  e(0,-22,3,3,dark);e(0,-22,2,2,'#ef4744')
+ }
+ const puff=chewing?2:0;
+ for(let i=-19;i<=17;i++){
+  const radius=[18.3,20,16,19,18,18.5][id];
+  const w=Math.round(radius*Math.sqrt(Math.max(0,1-((i-2)/(i<2?21.5:16))**2))+(i>0&&i<10?puff:0));
+  r(-w,i,w*2+1,1,dark);
+  if(i===-19||i===17)continue;
+  r(-w+1,i,2*w-1,1,shade);
+  if(i<14)r(-w+1,i,2*w-(i<6?3:5),1,cream)
+ }
+ if(id===1){e(-2,2,6,5,'#fff0bc');e(-2,0,2,1,dark)}
+ if(id===2){l(-3,-17,1,-11,'#b8793f',2);l(1,-11,0,-8,'#b8793f',2)}
+ if(id===3)for(const d of [-1,1]){
+  l(12*d,0,20*d,-2,dark);l(12*d,2,20*d,3,dark)
+ }
+ if(id===4)e(-2,2,6,3,'#ef7617');
+ if(id===5){e(-2,-12,4,4,'#ffcb37');e(-2,-12,2,3,'#fffcf4')}
+ for(let i=-14;i<=14;i++){
+  const a=Math.round(14-i*i/66);
+  r(i,a,1,5,dark);r(i,a+1,1,3,scarf);r(i,a+1,1,1,trim)
+ }
+ e(2,16,3,3,dark);e(2,16,2,2,'#ffbb36');r(1,15,2,1,'#fff7ad');
+ for(const d of [-1,1]){
+  const ex=d*7-2;
+  if(chewing||(!calm&&(now+id*970)%3800<120)){
+   l(ex-2,-3,ex,-5,face,1.6);l(ex,-5,ex+2,-3,face,1.6)
+  }else{
+   e(ex,-4,1.7,2.7,face);r(ex-1,-6,1,2,'#fff')
+  }
+  e(d*(12+puff)-2,1,3,1.9,'#ff9d88');r(d*(12+puff)-3,0,1,2,'#ffcfac')
+ }
+ if(age<390){
+  e(-2,3,4,4,dark);e(-2,4,3,2,'#d34b42');e(-2,5,2,1,'#ff9882')
+ }else if(chewing){
+  r(-4,2+bob,4,1,face);r(-3,1+bob,2,1,face)
+ }else{
+  r(-5,1,1,2,face);r(-4,3,4,1,face);r(0,1,1,2,face)
+ }
+ e(16,10,4,4,dark);e(16,10,3,3,cream);
+ buddyInk.restore()
+}
+function drawPartner(now,partner){
+ const bite=partner.id===0?tastingPose():null;
+ const meal=partner.meal,age=meal?Math.max(0,now-meal.time):Infinity;
+ const reaching=partner.target>=0&&dining&&!$('modal').open;
+ const chewing=age>=390&&age<880;
+ const bob=calm?0:Math.round(chewing?1.6*Math.sin((age-390)*.036):Math.sin(now*.004+partner.id));
+ const [sx,sy,s]=seat(partner.id);
+ const flip=sx<102,sign=flip?-1:1;
+ const arrival=calm?1:clamp((now-partner.arrival)/630);
+ const x=sx*sign,y=sy+bob-9*Math.sin(arrival*Math.PI);
+ const {cream,scarf,trim}=partner,dark='#492525';
+ const {e,l,r}=painter(ink);
+ portrait(partner,bite?.open?10:age,chewing||bite?.chewing,bob,s,now);
+ ink.save();ink.scale(sign,1);
+ ink.drawImage(buddySprite,x-27*s,y-33*s,54*s,60*s);
+ if(arrival<1)for(let j=0;j<6;j++){
+  const a=j*TAU/6,t=(24+arrival*14)*s,b=x+t*Math.cos(a),c=y+t*Math.sin(a);
+  r(b-3,c,7,1,'#fff9ae');r(b,c-3,1,7,'#ffdf47')
+ }
+ let tipX=x-25*s,tipY=y+(sy>100?-5:8)*s,grip=3,handX=x-13*s,handY=y+10*s;
+ const mouthX=x-2*s,mouthY=y+3*s;
+ const carry=meal&&age<390;
+ if(!calm&&(reaching||carry)){
+  const point=carry?meal.payload[0]:spots[partner.target];
+  const t=carry?ease(clamp(age/390)):ease(clamp(1-(partner.due-now)/420));
+  const fromX=carry?sign*point.x:tipX,fromY=carry?point.y:tipY;
+  tipX=fromX+((carry?mouthX:sign*point.x)-fromX)*t;
+  tipY=fromY+((carry?mouthY:point.y)-fromY)*t-Math.sin(t*Math.PI)*(carry?16:5);
+  grip=carry?3:5;
+  handX+=(tipX-handX)*.19;handY+=(tipY-handY)*.24;
+  l(x-13*s,y+9*s,handX,handY,dark,5);l(x-13*s,y+10*s,handX,handY+1,cream,3)
+ }
+ if(!bite&&((dining&&!tired(partner))||carry)){
+  for(const side of [-1,1]){
+   const dy=tipY+side*grip,hy=handY+side*1.7;
+   const endX=handX+(handX-tipX)*.34,endY=hy+(hy-dy)*.34;
+   l(tipX,dy,endX,endY,dark,3);l(tipX+1,dy+1,endX+1,endY+1,'#ffcf80');
+   const mx=tipX*.62+endX*.38,my=dy*.62+endY*.38;
+   l(mx,my,endX,endY,dark,4);
+   l(mx+1,my+1,endX+1,endY+1,scarf,2);
+   l(mx+1,my+1,endX+1,endY+1,trim)
+  }
+  if(carry&&!calm){
+   const width=15-5*clamp(age/390);
+   meal.payload.slice(0,4).forEach((p,i)=>ink.drawImage(sprites[p.k][p.turn],tipX-width/2+i%2*4,tipY-width/2-Math.floor(i/2)*4,width,width))
+  }
+ }
+ e(handX,handY,4*s,4*s,dark);e(handX,handY,3*s,3*s,cream);
+ ink.restore();
+ if(partner.id===0)flatSides(sx,y,s,bite);
+ drawEnergy(partner,sx,y-34*s,22*s);
+ if(age>380&&age<1110){
+  const u=(age-380)/730;
+  ink.globalAlpha=clamp((1-u)*3);ink.lineJoin='round';ink.textAlign='center';
+  ink.font='bold 8px "BIZ UDGothic",sans-serif';ink.strokeStyle=dark;ink.lineWidth=2;ink.fillStyle='#ffffae';
+  const text='＋'+meal.n+'粒',tx=sx-sign*(compact?29:30),ty=y-(compact?3:13)-(calm?0:u*8);
+  ink.strokeText(text,tx,ty);ink.fillText(text,tx,ty);ink.globalAlpha=1
+ }
+}
+let lastDraw=-100,lastWorld=-100,wasActive=false;
+function animate(now){
+ requestAnimationFrame(animate);
+ tickKitchen(now);advanceParty(now);
+ const moving=spatial?!!drag:Math.abs(camera.tx-camera.x)+Math.abs(camera.ty-camera.y)>.003;
+ const active=selected>=0||flights.length>0;
+ if(document.hidden||now-lastDraw<(moving||dining||state.kitchen.taste||flights.length||active!==wasActive||now<settleUntil+30?14:48))return;
+ const dt=clamp((now-lastDraw)/80,.06,1);
+ lastDraw=now;
+ if(!spatial&&moving){
+  camera.x+=(camera.tx-camera.x)*dt;
+  camera.y+=(camera.ty-camera.y)*dt
+ }
+ if(!spatial&&(moving||now-lastWorld>95||active!==wasActive)){drawScene(now);lastWorld=now}
+ wasActive=active;
+ if(spatial){
+  if(now<settleUntil||drifts.size)table.updateGrains(now);
+  table.frame(now);
+  if(hover&&!keyboard&&!drag&&now>=nextBite&&!$('modal').open)targetAt(hover.x,hover.y);
+  return
+ }
+ if(moving||now<settleUntil||drifts.size){
+  drawBowl(now);
+  if(hover&&!keyboard&&now>=nextBite&&!$('modal').open)targetAt(hover.x,hover.y)
+ }
+ ink.clearRect(0,0,fx.width,fx.height);
+ const rect=rice.getBoundingClientRect(),scale=rect.width/204;
+ ink.save();ink.translate(rect.left,rect.top);ink.scale(scale,scale);
+ const {l,r}=painter(ink);
+ if(!calm){
+  if(remaining()>spots.length){
+   const offset=total()/goal*20;
+   steam(61,33+offset,now,42);steam(101,23+offset,now+1130,41);steam(140,31+offset,now+450,35)
+  }
+  if(!compact)steam((fx.width/2+135*fx.height/300-rect.left)/scale,(fx.height*.634-rect.top)/scale,now+765,31)
+ }
+ state.board.forEach((k,i)=>{
+   if(k!==5)return;
+   const a=calm?3:Math.round(2+2*Math.sin(now*.006+i)),x=spots[i].x+4,y=spots[i].y-4;
+   r(x-1,y-a-1,3,a*2+3,'#ee9824');r(x-a-1,y-1,a*2+3,3,'#fbc024');
+   r(x,y-a,1,a*2+1,'#fffcd2');r(x-a,y,a*2+1,1,'#fffcd2')
+ });
+ for(const guest of party())drawPartner(now,guest);
+ const last=flights.at(-1),elapsed=last?now-last.time:Infinity;
+ if(!calm){
+  if(elapsed<325)utensils(last.payload[0],clamp(elapsed/325),last.payload);
+  else if(selected>=0)utensils(spots[selected],0,null)
+ }
+ for(let j=flights.length-1;j>=0;j--){
+  const {time,payload,n}=flights[j],t=(now-time)/530,s=payload[0];
+  if(t>=1){flights.splice(j,1);continue}
+  ink.globalAlpha=Math.min(1,3-3*t);ink.textAlign='center';ink.lineJoin='round';
+  ink.font='bold 8px "BIZ UDGothic",sans-serif';ink.lineWidth=2.1;ink.strokeStyle='#57271c';ink.fillStyle='#fff4aa';
+  const text=n===1?types[s.k].name+'  1粒':'ひとくち '+n+'粒';
+  const tx=clamp(s.x-20,27,177),ty=s.y-10-14*t;
+  ink.strokeText(text,tx,ty);ink.fillText(text,tx,ty);ink.globalAlpha=1
+ }
+ ink.restore()
+}
+function modal(title,html){
+ $('modalTitle').textContent=title;$('content').innerHTML=html;
+ if(!$('modal').open)$('modal').showModal();
+ $('modal').scrollTop=0
+}
+$('close').onclick=()=>$('modal').close();
+$('modal').onclick=ev=>{
+ if(ev.target!==$('modal'))return;
+ const b=$('modal').getBoundingClientRect();
+ if(ev.clientX<b.left||ev.clientX>b.right||ev.clientY<b.top||ev.clientY>b.bottom)$('modal').close()
+};
+function book(first=order.find(i=>state.count[i])??order[0]){
+ const found=state.count.filter(Boolean).length;
+ modal('雑穀図鑑　'+found+' / '+types.length,
+  '<div class="choices" role="group" aria-label="雑穀を選ぶ">'+
+  order.map(i=>'<button data-grain="'+i+'" aria-controls="detail">'+face(i)+types[i].name+
+    (state.count[i]?'<span class="check" aria-label="発見済み">✓</span>':'')+'</button>').join('')+
+  '</div><div id="detail" aria-live="polite"></div>'+
+  '<small class="note">能力値はゲーム内の演出で、実際の健康効果や栄養量とは異なります。</small>');
+ const buttons=$('content').querySelectorAll('[data-grain]');
+ function select(i){
+  buttons.forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.grain)===i));
+  const t=types[i],n=state.count[i],lv=level(i),lo=limits[i][lv-1],hi=limits[i][lv];
+  const companion=diners.find(d=>d.food===i);
+  const source=url=>'<a target="_blank" rel="noopener noreferrer" href="'+url+'">出典</a>';
+  const extra=i===4?' ・ '+source('https://kennet.mhlw.go.jp/information/information/dictionary/metabolic/ym-074.html'):i===1?' ・ '+source('https://kennet.mhlw.go.jp/information/information/food/e-05-001.html'):'';
+  $('detail').innerHTML=`
+   <div class="profile">
+    <div class="portrait">${face(i)}</div>
+    <div><small>${companion.name}の好物</small>
+     <h3>${t.name}</h3><b>${fmt(n)} 粒</b> 食べたよ
+    </div>
+   </div>
+   <section class="card">
+    <div class="rank"><b>${t.stat}　Lv.${lv}</b><span>${hi?'次のレベルまで あと '+fmt(hi-n)+' 粒':'最高レベル！'}</span></div>
+    <div class="track"><i style="width:${hi?(n-lo)/(hi-lo)*100:100}%;background:${t.color}"></i></div>
+    ${t.effect}
+   </section>
+   <section class="card fact"><b>豆知識</b>
+    ${n?t.fact+(t.url?' <small>'+source(t.url)+extra+'</small>':''):'<span>'+t.name+'をひと粒食べると読めるよ。</span>'}
+   </section>`;
+ }
+ buttons.forEach(b=>b.onclick=()=>select(Number(b.dataset.grain)));
+ select(first)
+}
+$('book').onclick=()=>book();
+$('friends').onclick=()=>{
+ const count=party().length;
+ modal('食卓の仲間　'+count+' / '+diners.length,
+  '<b>あなた　'+fmt(total()-state.partnerGrains)+' 粒</b>　仲間　'+fmt(state.partnerGrains)+' 粒'+
+  '<small>仲間はひとくち '+fmt(size(false))+' 粒。ひとくちで体力を1使うよ。0になると休憩して、満タンで自動復帰。「強化」で一人ずつ体力と回復速度を伸ばせるよ。</small>'+
+  diners.map((d,i)=>{
+   const unlocked=i<count;
+   return '<article class="entry roster '+(unlocked?'':'locked')+'">'+face(d.food)+'<div><strong>'+d.name+
+    '<small>'+(unlocked?fmt(state.shares[i])+' 粒 食べた':'あと '+fmt(d.at-total())+' 粒')+'</small></strong>'+
+    (unlocked?healthMeter(d):'')+
+    (unlocked?'<button class="swap trainFriend" data-id="'+i+'">強化</button>':'')+
+    '好物は'+types[d.food].name+'<small>'+(unlocked?'毎秒 '+recoveryRate(d)+' 回復　':'')+(d.at?'合計 '+fmt(d.at)+' 粒で仲間に':'最初から一緒')+'</small></div></article>'
+  }).join(''));
+ for(const btn of $('content').querySelectorAll('.trainFriend'))btn.onclick=()=>toolsMenu(Number(btn.dataset.id))
+};
+$('awards').onclick=()=>{
+ modal('実績　'+badges.filter(b=>b[2]()).length+' / '+badges.length,
+ '累計 '+fmt(state.clicks)+' 口　・　最高 '+fmt(state.best)+' コンボ　・　'+state.round+' 杯目<br>あなた '+fmt(total()-state.partnerGrains)+' 粒　・　仲間 '+fmt(state.partnerGrains)+' 粒'+
+ badges.map(([name,test,earned])=>'<article class="entry '+(earned()?'':'locked')+'"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#trophy"/></svg><div><strong>'+name+'</strong>'+test+(earned()?'　<b>達成！</b>':'')+'</div></article>').join(''));
+};
+$('help').onclick=()=>modal('遊び方',
+ '<h3>食卓を立体で眺めよう</h3><p>左クリックで好きな粒を食べよう。3Dの視点操作はマウスの右ボタンを押している間だけ。左右に動かすと回転、上下で角度を調整、ホイールで拡大・縮小、R キーで正面に戻るよ。</p>'+
+ '<h3>ひとくちずつ、100万粒。</h3><p>お茶碗の中の食べたい粒をクリック、またはタップ。箸でつまむと、ごはんがくずれて周りの粒が転がってくるよ。食べ進めるとお茶碗の底が見えてくるよ。</p>'+
+ '<h3>まずは丸くて黄色い大豆を3粒</h3><p>筋力が上がると、狙った粒とその近くの粒をまとめて食べられるよ。1粒につき対応する能力に経験値が1入るよ。ステータスを押すと次のレベルまでの粒数がわかるよ。</p>'+
+ '<h3>仲間と食べよう</h3><p>「こめまるを誘う」「みんなを誘う」か A キーで食事に誘えるよ。仲間はそれぞれのペースで、近くにある好物を優先して食べるよ。あなたも好きな粒をつまんでね。</p><p>筋力と箸の強化はみんなで共有。コンボはあなたの一口だけでつながるよ。「仲間」を押すと、一人ずつの記録や、次の仲間が来るまでの粒数がわかるよ。</p><p>「休ませる」か A キーで休憩。図鑑や別のタブを開くと一時停止して、戻ると再開するよ。ページを開き直したら、また誘ってね。</p>'+
+ '<h3>道具をそろえよう</h3><p>みんなで食べた1粒が1 pt。「強化」でお箸をLv.10まで強くすると、全員のひとくちが増えるよ。自分用のスプーンと大しゃもじはそれぞれLv.6まで強化できるよ。強くするほどすくえる量が増えて、待ち時間も短くなるよ。道具はいつでも持ち替えられるよ。</p>'+
+ '<h3>ひと休みとおかず</h3><p>仲間はひとくちごとに体力を1消費。0で休憩し、満タンになると自動で復帰するよ。最初は体力20で、毎秒1回復。「仲間の強化」で、一人ずつ最大体力と回復速度を伸ばせるよ。手動で「休ませる」と全員が回復し、もう一度誘うまで食事を止めるよ。体力は「仲間」で確認できるよ。</p><p>「おかず」のだし巻き卵で30秒間みんなの食事が1.5倍速。たくあんは30秒間、みんなのひとくちの上限が2倍。卵と同時に使えるよ。みそ汁は6秒かけて全員の体力を回復するよ。おかずは、こめまるが食卓で自動で食べるよ。各1食は無料！</p>'+
+ '<h3>いろんな粒を味わおう</h3><p>テンポよく食べるとコンボが続くよ。能力ごとの効果は図鑑で確認しよう。光る粒はゲーム限定の黄金米！</p>'+
+ '<h3>窓の外も見てみよう</h3><p>この食卓では24分で一日が巡るよ。25万粒食べるごとに、田んぼは秋から冬、春、夏へ。</p>'+
+ '<small>キーボードでは Tab でお茶碗に移動し、矢印キーで選択、スペースまたは Enter でひとくち。画面を閉じるときは Esc。<br><br>このブラウザに一口ごとに自動保存します。ファイルを移動したり、ブラウザのデータを消したりすると、続きから遊べなくなることがあります。</small>');
+$('sound').onclick=()=>{state.audio=!state.audio;update();save();tone(545,.15);notify(state.audio?'効果音 オン':'効果音 オフ')};
+function finish(){
+ modal('ごちそうさまでした！','<div class="feast">'+diners.map(d=>face(d.food)).join('')+'</div><h3>100万粒、ひと粒残さず完食！</h3><p>'+fmt(state.clicks)+' 口　・　最高 '+fmt(state.best)+' コンボ<br>あなた '+fmt(total()-state.partnerGrains)+' 粒　・　仲間 '+fmt(state.partnerGrains)+' 粒</p><p>おかわり？</p><small>「はい」で新しい一杯を始めます。道具、ポイント、能力、実績がリセットされ、仲間もこめまる一人に戻ります。</small><div class="actions"><button class="candy" id="again">はい</button><button class="candy" id="stay">いいえ</button></div>');
+ $('again').onclick=()=>{
+  const sound=state.audio;state=fresh(state.round+1);state.audio=sound;combo=expires=nextBite=0;
+  for(const guest of diners){guest.meal=null;guest.target=-1;guest.arrival=-Infinity}
+  drifts.clear();settleUntil=0;arrivalUntil=0;for(const s of spots){s.before=0;s.fallStart=-500}layout();
+  $('toast').classList.remove('show');$('modal').close();choose(-1);update();save()
+ };
+ $('stay').onclick=()=>$('modal').close()
+}
+initKitchen();createStats();
+if(typeof startViews==='function')startViews();
+else{$('viewbar').hidden=true;$('viewbar').style.display='none';layout()}
+update();requestAnimationFrame(animate);
+window.addEventListener('resize',layout);
+if(!remaining())finish();
+</script>
+</body>
+</html>
